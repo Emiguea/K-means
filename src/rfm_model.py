@@ -6,29 +6,30 @@
 import pandas as pd
 import numpy as np
 import os
-import sys
+import logging
 
-# 添加项目根目录到路径
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from config.settings import SCORING_CONFIG
+# 获取日志器
+logger = logging.getLogger(__name__)
 
 
 class RFMModel:
     """改进RFM模型类"""
 
-    def __init__(self, rfm_data=None):
+    def __init__(self, rfm_data=None, scoring_config=None):
         """
         初始化RFM模型
 
         Args:
             rfm_data (pandas.DataFrame, optional): RFM数据
+            scoring_config (dict, optional): 评分配置
         """
         self.rfm_data = rfm_data
         self.scored_data = None
         self.weights = None
         self.composite_score = None
+        self.scoring_config = scoring_config or {'method': 'quantile', 'levels': 5}
 
-    def calculate_rfm_scores(self, method='quantile', levels=5):
+    def calculate_rfm_scores(self, method=None, levels=None):
         """
         计算RFM评分
 
@@ -41,6 +42,9 @@ class RFMModel:
         """
         if self.rfm_data is None:
             raise ValueError("请先提供RFM数据")
+
+        method = method or self.scoring_config.get('method', 'quantile')
+        levels = levels or self.scoring_config.get('levels', 5)
 
         df = self.rfm_data.copy()
 
@@ -81,12 +85,11 @@ class RFMModel:
                                      labels=range(1, levels + 1)).astype(int)
 
         self.scored_data = df
-        print(f"RFM评分计算完成，评分等级: {levels}")
-        print(f"评分分布:")
-        print(f"R_Score: {df['R_Score'].value_counts().sort_index().to_dict()}")
-        print(f"F_Score: {df['F_Score'].value_counts().sort_index().to_dict()}")
-        print(f"M_Score: {df['M_Score'].value_counts().sort_index().to_dict()}")
-        print(f"P_Score: {df['P_Score'].value_counts().sort_index().to_dict()}")
+        logger.info(f"RFM评分计算完成，评分等级: {levels}")
+        logger.debug(f"R_Score分布: {df['R_Score'].value_counts().sort_index().to_dict()}")
+        logger.debug(f"F_Score分布: {df['F_Score'].value_counts().sort_index().to_dict()}")
+        logger.debug(f"M_Score分布: {df['M_Score'].value_counts().sort_index().to_dict()}")
+        logger.debug(f"P_Score分布: {df['P_Score'].value_counts().sort_index().to_dict()}")
 
         return df
 
@@ -125,9 +128,9 @@ class RFMModel:
         weights_dict = dict(zip(columns, weights))
 
         self.weights = weights_dict
-        print(f"熵权法计算权重完成:")
+        logger.info("熵权法计算权重完成:")
         for col, w in weights_dict.items():
-            print(f"  {col}: {w:.4f} ({w * 100:.2f}%)")
+            logger.debug(f"  {col}: {w:.4f} ({w * 100:.2f}%)")
 
         return weights_dict
 
@@ -181,7 +184,7 @@ class RFMModel:
 
         if self.weights is None:
             # 如果没有权重，使用等权重
-            print("未找到权重信息，使用等权重计算综合得分")
+            logger.warning("未找到权重信息，使用等权重计算综合得分")
             columns = ['R_Score', 'F_Score', 'M_Score', 'P_Score']
             self.weights = {col: 1.0 / len(columns) for col in columns}
 
@@ -202,9 +205,9 @@ class RFMModel:
         df['Normalized_Score'] = ((df['Composite_Score'] - min_score) / (max_score - min_score)) * 100
 
         self.composite_score = df
-        print(f"综合得分计算完成:")
-        print(f"  综合得分范围: {df['Composite_Score'].min():.4f} - {df['Composite_Score'].max():.4f}")
-        print(f"  归一化得分范围: {df['Normalized_Score'].min():.2f} - {df['Normalized_Score'].max():.2f}")
+        logger.info("综合得分计算完成:")
+        logger.debug(f"  综合得分范围: {df['Composite_Score'].min():.4f} - {df['Composite_Score'].max():.4f}")
+        logger.debug(f"  归一化得分范围: {df['Normalized_Score'].min():.2f} - {df['Normalized_Score'].max():.2f}")
 
         return df
 
@@ -264,3 +267,12 @@ class RFMModel:
             dict: 指标权重
         """
         return self.weights
+
+    def get_rfm_data(self):
+        """
+        获取RFM数据
+
+        Returns:
+            pandas.DataFrame: RFM数据
+        """
+        return self.rfm_data

@@ -8,11 +8,10 @@ import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib as mpl
 import os
-import sys
+import logging
 
-# 添加项目根目录到路径
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from config.settings import VISUALIZATION_CONFIG, OUTPUT_DIR
+# 获取日志器
+logger = logging.getLogger(__name__)
 
 # 设置中文字体
 mpl.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei', 'Arial Unicode MS']
@@ -22,7 +21,7 @@ mpl.rcParams['axes.unicode_minus'] = False
 class Visualizer:
     """可视化展示类"""
 
-    def __init__(self, figure_size=(12, 8), dpi=150, font_size=12):
+    def __init__(self, figure_size=(12, 8), dpi=150, font_size=12, visualization_config=None):
         """
         初始化可视化器
 
@@ -30,11 +29,18 @@ class Visualizer:
             figure_size (tuple): 图形大小
             dpi (int): 分辨率
             font_size (int): 字体大小
+            visualization_config (dict, optional): 可视化配置
         """
         self.figure_size = figure_size
         self.dpi = dpi
         self.font_size = font_size
-        self.colors = VISUALIZATION_CONFIG['colors']
+        self.visualization_config = visualization_config or {
+            'figure_size': (12, 8),
+            'dpi': 150,
+            'font_size': 12,
+            'colors': ['#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b', '#e377c2', '#7f7f7f', '#bcbd22', '#17becf'],
+        }
+        self.colors = self.visualization_config.get('colors', ['#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b', '#e377c2', '#7f7f7f', '#bcbd22', '#17becf'])
 
         # 设置matplotlib参数
         plt.rcParams['font.size'] = font_size
@@ -73,7 +79,7 @@ class Visualizer:
 
         if save_path:
             plt.savefig(save_path, dpi=self.dpi, bbox_inches='tight')
-            print(f"手肘法图形已保存到: {save_path}")
+            logger.info(f"手肘法图形已保存到: {save_path}")
 
         return fig
 
@@ -112,7 +118,7 @@ class Visualizer:
 
         if save_path:
             plt.savefig(save_path, dpi=self.dpi, bbox_inches='tight')
-            print(f"轮廓系数图形已保存到: {save_path}")
+            logger.info(f"轮廓系数图形已保存到: {save_path}")
 
         return fig
 
@@ -154,7 +160,7 @@ class Visualizer:
 
         if save_path:
             plt.savefig(save_path, dpi=self.dpi, bbox_inches='tight')
-            print(f"聚类分布图形已保存到: {save_path}")
+            logger.info(f"聚类分布图形已保存到: {save_path}")
 
         return fig
 
@@ -186,7 +192,7 @@ class Visualizer:
 
         if save_path:
             plt.savefig(save_path, dpi=self.dpi, bbox_inches='tight')
-            print(f"RFM热力图已保存到: {save_path}")
+            logger.info(f"RFM热力图已保存到: {save_path}")
 
         return fig
 
@@ -225,7 +231,7 @@ class Visualizer:
 
         if save_path:
             plt.savefig(save_path, dpi=self.dpi, bbox_inches='tight')
-            print(f"得分分布图形已保存到: {save_path}")
+            logger.info(f"得分分布图形已保存到: {save_path}")
 
         return fig
 
@@ -268,7 +274,7 @@ class Visualizer:
 
         if save_path:
             plt.savefig(save_path, dpi=self.dpi, bbox_inches='tight')
-            print(f"聚类中心雷达图已保存到: {save_path}")
+            logger.info(f"聚类中心雷达图已保存到: {save_path}")
 
         return fig
 
@@ -314,7 +320,7 @@ class Visualizer:
 
         if save_path:
             plt.savefig(save_path, dpi=self.dpi, bbox_inches='tight')
-            print(f"聚类对比图已保存到: {save_path}")
+            logger.info(f"聚类对比图已保存到: {save_path}")
 
         return fig
 
@@ -328,7 +334,13 @@ class Visualizer:
             output_dir (str, optional): 输出目录
         """
         if output_dir is None:
-            output_dir = OUTPUT_DIR
+            # 默认使用当前文件所在目录的上级目录下的 output 文件夹
+            try:
+                base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+                output_dir = os.path.join(base_dir, 'output')
+            except (NameError, AttributeError):
+                # 如果 __file__ 不可用，使用当前工作目录
+                output_dir = os.path.join(os.getcwd(), 'output')
 
         # 确保输出目录存在
         os.makedirs(output_dir, exist_ok=True)
@@ -385,4 +397,4 @@ class Visualizer:
                 save_path=os.path.join(output_dir, 'cluster_comparison.png')
             )
 
-        print(f"所有可视化图形已保存到: {output_dir}")
+        logger.info(f"所有可视化图形已保存到: {output_dir}")

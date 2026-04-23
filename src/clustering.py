@@ -6,24 +6,30 @@ K-means聚类模块
 import pandas as pd
 import numpy as np
 import os
-import sys
+import logging
 
-# 添加项目根目录到路径
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from config.settings import CLUSTERING_CONFIG
+# 获取日志器
+logger = logging.getLogger(__name__)
 
 
 class KMeansClustering:
     """K-means聚类类"""
 
-    def __init__(self, random_state=42):
+    def __init__(self, random_state=42, clustering_config=None):
         """
         初始化K-means聚类
 
         Args:
             random_state (int): 随机种子
+            clustering_config (dict, optional): 聚类配置
         """
         self.random_state = random_state
+        self.clustering_config = clustering_config or {
+            'k_min': 2,
+            'k_max': 10,
+            'max_iter': 300,
+            'n_init': 10,
+        }
         self.optimal_k = None
         self.inertias = {}
         self.silhouette_scores = {}
@@ -31,7 +37,7 @@ class KMeansClustering:
         self.cluster_labels = None
         self.cluster_centers = None
 
-    def find_optimal_k_elbow(self, features, k_min=2, k_max=10):
+    def find_optimal_k_elbow(self, features, k_min=None, k_max=None):
         """
         手肘法确定最优K值
 
@@ -45,7 +51,10 @@ class KMeansClustering:
         """
         from sklearn.cluster import KMeans
 
-        print(f"开始执行手肘法，K值范围: {k_min} - {k_max}")
+        k_min = k_min or self.clustering_config.get('k_min', 2)
+        k_max = k_max or self.clustering_config.get('k_max', 10)
+
+        logger.info(f"开始执行手肘法，K值范围: {k_min} - {k_max}")
 
         self.inertias = {}
 
@@ -53,15 +62,14 @@ class KMeansClustering:
             kmeans = KMeans(
                 n_clusters=k,
                 init='k-means++',
-                max_iter=300,
-                n_init=10,
+                max_iter=self.clustering_config.get('max_iter', 300),
+                n_init=self.clustering_config.get('n_init', 10),
                 random_state=self.random_state
             )
             kmeans.fit(features)
             self.inertias[k] = kmeans.inertia_
 
         # 计算手肘点（寻找惯性变化率最大的点）
-        # 方法：寻找斜率变化最大的点
         inertia_values = list(self.inertias.values())
         k_values = list(self.inertias.keys())
 
@@ -80,20 +88,18 @@ class KMeansClustering:
         # 选择斜率变化最大的K值作为推荐
         if slope_changes:
             max_change_idx = np.argmax(slope_changes)
-            # 对应的K值是 k_values[max_change_idx + 1]
             elbow_k = k_values[max_change_idx + 1]
         else:
-            # 默认选择中间值
             elbow_k = k_values[len(k_values) // 2]
 
-        print(f"手肘法完成，各K值惯性:")
+        logger.info("手肘法完成，各K值惯性:")
         for k, inertia in self.inertias.items():
-            print(f"  K={k}: {inertia:.4f}")
-        print(f"手肘法推荐最优K值: {elbow_k}")
+            logger.debug(f"  K={k}: {inertia:.4f}")
+        logger.info(f"手肘法推荐最优K值: {elbow_k}")
 
         return elbow_k
 
-    def find_optimal_k_silhouette(self, features, k_min=2, k_max=10):
+    def find_optimal_k_silhouette(self, features, k_min=None, k_max=None):
         """
         轮廓系数法确定最优K值
 
@@ -108,7 +114,10 @@ class KMeansClustering:
         from sklearn.cluster import KMeans
         from sklearn.metrics import silhouette_score
 
-        print(f"开始执行轮廓系数法，K值范围: {k_min} - {k_max}")
+        k_min = k_min or self.clustering_config.get('k_min', 2)
+        k_max = k_max or self.clustering_config.get('k_max', 10)
+
+        logger.info(f"开始执行轮廓系数法，K值范围: {k_min} - {k_max}")
 
         self.silhouette_scores = {}
 
@@ -116,8 +125,8 @@ class KMeansClustering:
             kmeans = KMeans(
                 n_clusters=k,
                 init='k-means++',
-                max_iter=300,
-                n_init=10,
+                max_iter=self.clustering_config.get('max_iter', 300),
+                n_init=self.clustering_config.get('n_init', 10),
                 random_state=self.random_state
             )
             labels = kmeans.fit_predict(features)
@@ -133,14 +142,14 @@ class KMeansClustering:
         else:
             silhouette_k = k_min
 
-        print(f"轮廓系数法完成，各K值轮廓系数:")
+        logger.info("轮廓系数法完成，各K值轮廓系数:")
         for k, score in self.silhouette_scores.items():
-            print(f"  K={k}: {score:.4f}")
-        print(f"轮廓系数法推荐最优K值: {silhouette_k}")
+            logger.debug(f"  K={k}: {score:.4f}")
+        logger.info(f"轮廓系数法推荐最优K值: {silhouette_k}")
 
         return silhouette_k
 
-    def find_optimal_k(self, features, k_min=2, k_max=10, method='both'):
+    def find_optimal_k(self, features, k_min=None, k_max=None, method='both'):
         """
         综合手肘法和轮廓系数法确定最优K值
 
@@ -153,9 +162,12 @@ class KMeansClustering:
         Returns:
             int: 最优K值
         """
-        print("=" * 60)
-        print("开始确定最优K值")
-        print("=" * 60)
+        logger.info("=" * 60)
+        logger.info("开始确定最优K值")
+        logger.info("=" * 60)
+
+        k_min = k_min or self.clustering_config.get('k_min', 2)
+        k_max = k_max or self.clustering_config.get('k_max', 10)
 
         if method == 'both':
             # 同时使用两种方法
@@ -172,9 +184,9 @@ class KMeansClustering:
                 else:
                     self.optimal_k = silhouette_k
 
-            print(f"手肘法推荐: K={elbow_k}")
-            print(f"轮廓系数法推荐: K={silhouette_k}")
-            print(f"最终确定最优K值: K={self.optimal_k}")
+            logger.info(f"手肘法推荐: K={elbow_k}")
+            logger.info(f"轮廓系数法推荐: K={silhouette_k}")
+            logger.info(f"最终确定最优K值: K={self.optimal_k}")
 
         elif method == 'elbow':
             self.optimal_k = self.find_optimal_k_elbow(features, k_min, k_max)
@@ -203,14 +215,14 @@ class KMeansClustering:
                 raise ValueError("请先确定最优K值或手动指定k值")
             k = self.optimal_k
 
-        print(f"开始执行K-means聚类，K={k}")
+        logger.info(f"开始执行K-means聚类，K={k}")
 
         # 创建K-means模型
         self.kmeans_model = KMeans(
             n_clusters=k,
             init='k-means++',
-            max_iter=300,
-            n_init=10,
+            max_iter=self.clustering_config.get('max_iter', 300),
+            n_init=self.clustering_config.get('n_init', 10),
             random_state=self.random_state
         )
 
@@ -218,11 +230,11 @@ class KMeansClustering:
         self.cluster_labels = self.kmeans_model.fit_predict(features)
         self.cluster_centers = self.kmeans_model.cluster_centers_
 
-        print(f"K-means聚类完成，共 {k} 个簇")
-        print(f"聚类分布:")
+        logger.info(f"K-means聚类完成，共 {k} 个簇")
+        logger.info("聚类分布:")
         unique, counts = np.unique(self.cluster_labels, return_counts=True)
         for cluster, count in zip(unique, counts):
-            print(f"  簇 {cluster}: {count} 个样本 ({count / len(self.cluster_labels) * 100:.2f}%)")
+            logger.debug(f"  簇 {cluster}: {count} 个样本 ({count / len(self.cluster_labels) * 100:.2f}%)")
 
         return self.cluster_labels
 
@@ -262,11 +274,11 @@ class KMeansClustering:
         if self.kmeans_model is not None:
             metrics['inertia'] = self.kmeans_model.inertia_
 
-        print("=" * 60)
-        print("聚类效果评估指标:")
-        print("=" * 60)
+        logger.info("=" * 60)
+        logger.info("聚类效果评估指标:")
+        logger.info("=" * 60)
         for metric, value in metrics.items():
-            print(f"  {metric}: {value:.4f}")
+            logger.debug(f"  {metric}: {value:.4f}")
 
         return metrics
 
@@ -328,3 +340,12 @@ class KMeansClustering:
             dict: 各K值的轮廓系数
         """
         return self.silhouette_scores
+
+    def get_optimal_k(self):
+        """
+        获取最优K值
+
+        Returns:
+            int: 最优K值
+        """
+        return self.optimal_k

@@ -7,27 +7,45 @@ import pandas as pd
 import numpy as np
 from datetime import datetime
 import os
-import sys
+import logging
 
-# 添加项目根目录到路径
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from config.settings import DATA_DIR
+# 获取日志器
+logger = logging.getLogger(__name__)
 
 
 class DataLoader:
     """数据加载和预处理类"""
 
-    def __init__(self, data_path=None):
+    def __init__(self, data_path=None, data_dir=None):
         """
         初始化数据加载器
 
         Args:
             data_path (str, optional): 数据文件路径
+            data_dir (str, optional): 数据目录路径
         """
         self.data_path = data_path
+        self.data_dir = data_dir
         self.raw_data = None
         self.processed_data = None
         self.rfm_data = None
+
+    def _get_data_dir(self):
+        """
+        获取数据目录
+
+        Returns:
+            str: 数据目录路径
+        """
+        if self.data_dir:
+            return self.data_dir
+        # 默认使用当前文件所在目录的上级目录下的 data 文件夹
+        try:
+            base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            return os.path.join(base_dir, 'data')
+        except (NameError, AttributeError):
+            # 如果 __file__ 不可用，使用当前工作目录
+            return os.path.join(os.getcwd(), 'data')
 
     def load_data(self, file_path=None):
         """
@@ -51,8 +69,8 @@ class DataLoader:
         except UnicodeDecodeError:
             self.raw_data = pd.read_csv(self.data_path, encoding='gbk')
 
-        print(f"成功加载数据，共 {len(self.raw_data)} 条记录")
-        print(f"数据列名: {list(self.raw_data.columns)}")
+        logger.info(f"成功加载数据，共 {len(self.raw_data)} 条记录")
+        logger.debug(f"数据列名: {list(self.raw_data.columns)}")
 
         return self.raw_data
 
@@ -89,7 +107,7 @@ class DataLoader:
             df[profit_col] = pd.to_numeric(df[profit_col], errors='coerce').fillna(0)
 
         self.processed_data = df
-        print(f"数据预处理完成，共 {len(df)} 条有效记录")
+        logger.info(f"数据预处理完成，共 {len(df)} 条有效记录")
 
         return df
 
@@ -148,9 +166,8 @@ class DataLoader:
         rfm = pd.merge(rfm, customer_profit, on=customer_id_col)
 
         self.rfm_data = rfm
-        print(f"RFM指标计算完成，共 {len(rfm)} 个客户")
-        print(f"RFM指标统计:")
-        print(rfm[['Recency', 'Frequency', 'Monetary', 'Profit']].describe())
+        logger.info(f"RFM指标计算完成，共 {len(rfm)} 个客户")
+        logger.debug(f"RFM指标统计:\n{rfm[['Recency', 'Frequency', 'Monetary', 'Profit']].describe()}")
 
         return rfm
 
@@ -165,13 +182,14 @@ class DataLoader:
             raise ValueError("请先计算RFM指标")
         return self.rfm_data
 
-    def generate_sample_data(self, n_customers=1000, n_transactions=5000):
+    def generate_sample_data(self, n_customers=1000, n_transactions=5000, save_to_disk=True):
         """
         生成示例数据
 
         Args:
             n_customers (int): 客户数量
             n_transactions (int): 交易数量
+            save_to_disk (bool): 是否保存到磁盘
 
         Returns:
             pandas.DataFrame: 示例数据
@@ -193,10 +211,6 @@ class DataLoader:
             invoice_no = f'INV{str(i + 1).zfill(6)}'
 
             # 生成金额（不同客户群体有不同消费行为）
-            # 高价值客户：消费金额高，频率高
-            # 潜在客户：消费金额中等，频率低
-            # 流失客户：消费金额低，频率低
-
             if hash(customer_id) % 10 < 2:  # 20% 高价值客户
                 total_amount = np.random.uniform(500, 5000)
             elif hash(customer_id) % 10 < 5:  # 30% 中等价值客户
@@ -216,11 +230,14 @@ class DataLoader:
             })
 
         self.raw_data = pd.DataFrame(transactions)
-        print(f"成功生成示例数据，共 {len(self.raw_data)} 条交易记录")
+        logger.info(f"成功生成示例数据，共 {len(self.raw_data)} 条交易记录")
 
         # 保存示例数据
-        sample_path = os.path.join(DATA_DIR, 'sample_data.csv')
-        self.raw_data.to_csv(sample_path, index=False, encoding='utf-8')
-        print(f"示例数据已保存到: {sample_path}")
+        if save_to_disk:
+            data_dir = self._get_data_dir()
+            os.makedirs(data_dir, exist_ok=True)
+            sample_path = os.path.join(data_dir, 'sample_data.csv')
+            self.raw_data.to_csv(sample_path, index=False, encoding='utf-8')
+            logger.info(f"示例数据已保存到: {sample_path}")
 
         return self.raw_data

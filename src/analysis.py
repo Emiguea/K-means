@@ -6,20 +6,37 @@
 import pandas as pd
 import numpy as np
 import os
-import sys
+import logging
 
-# 添加项目根目录到路径
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from config.settings import OUTPUT_DIR
+# 获取日志器
+logger = logging.getLogger(__name__)
 
 
 class ResultAnalyzer:
     """结果分析类"""
 
-    def __init__(self):
-        """初始化结果分析器"""
+    def __init__(self, output_dir=None):
+        """
+        初始化结果分析器
+
+        Args:
+            output_dir (str, optional): 输出目录
+        """
+        self.output_dir = output_dir
         self.cluster_profiles = {}
         self.marketing_strategies = {}
+
+    def _get_output_dir(self):
+        """
+        获取输出目录
+
+        Returns:
+            str: 输出目录路径
+        """
+        if self.output_dir:
+            return self.output_dir
+        # 默认使用当前工作目录下的 output 文件夹
+        return os.path.join(os.getcwd(), 'output')
 
     def analyze_clusters(self, data, cluster_col='Cluster',
                           feature_cols=None):
@@ -61,13 +78,13 @@ class ResultAnalyzer:
 
             self.cluster_profiles[cluster] = profile
 
-        print("=" * 60)
-        print("聚类簇特征分析完成")
-        print("=" * 60)
+        logger.info("=" * 60)
+        logger.info("聚类簇特征分析完成")
+        logger.info("=" * 60)
         for cluster, profile in self.cluster_profiles.items():
-            print(f"\n簇 {cluster}:")
-            print(f"  客户数量: {profile['customer_count']} ({profile['percentage']:.2f}%)")
-            print(f"  特征描述: {profile['characteristics']['description']}")
+            logger.info(f"\n簇 {cluster}:")
+            logger.info(f"  客户数量: {profile['customer_count']} ({profile['percentage']:.2f}%)")
+            logger.info(f"  特征描述: {profile['characteristics']['description']}")
 
         return self.cluster_profiles
 
@@ -189,13 +206,13 @@ class ResultAnalyzer:
             strategy = self._create_strategy_for_cluster(char, profile)
             self.marketing_strategies[cluster] = strategy
 
-            print(f"\n{'='*60}")
-            print(f"簇 {cluster} - {char['value_level']}客户")
-            print(f"{'='*60}")
-            print(f"客户群体特征: {char['description']}")
-            print(f"\n营销策略建议:")
+            logger.info(f"\n{'='*60}")
+            logger.info(f"簇 {cluster} - {char['value_level']}客户")
+            logger.info(f"{'='*60}")
+            logger.info(f"客户群体特征: {char['description']}")
+            logger.info(f"\n营销策略建议:")
             for key, value in strategy['strategies'].items():
-                print(f"  {key}: {value}")
+                logger.info(f"  {key}: {value}")
 
         return self.marketing_strategies
 
@@ -293,7 +310,9 @@ class ResultAnalyzer:
             str: 报告内容
         """
         if output_path is None:
-            output_path = os.path.join(OUTPUT_DIR, 'customer_segmentation_report.txt')
+            output_dir = self._get_output_dir()
+            os.makedirs(output_dir, exist_ok=True)
+            output_path = os.path.join(output_dir, 'customer_segmentation_report.txt')
 
         report_lines = []
 
@@ -389,7 +408,7 @@ class ResultAnalyzer:
         with open(output_path, 'w', encoding='utf-8') as f:
             f.write(report_content)
 
-        print(f"分析报告已保存到: {output_path}")
+        logger.info(f"分析报告已保存到: {output_path}")
 
         return report_content
 
@@ -402,7 +421,7 @@ class ResultAnalyzer:
             output_dir (str, optional): 输出目录
         """
         if output_dir is None:
-            output_dir = OUTPUT_DIR
+            output_dir = self._get_output_dir()
 
         # 确保输出目录存在
         os.makedirs(output_dir, exist_ok=True)
@@ -410,7 +429,7 @@ class ResultAnalyzer:
         # 保存聚类结果
         result_path = os.path.join(output_dir, 'customer_segmentation_results.csv')
         data.to_csv(result_path, index=False, encoding='utf-8')
-        print(f"聚类结果已保存到: {result_path}")
+        logger.info(f"聚类结果已保存到: {result_path}")
 
         # 生成并保存分析报告
         self.generate_report(data)
@@ -437,7 +456,7 @@ class ResultAnalyzer:
 
             profiles_df = pd.DataFrame(profiles_data)
             profiles_df.to_csv(profiles_path, index=False, encoding='utf-8')
-            print(f"簇画像已保存到: {profiles_path}")
+            logger.info(f"簇画像已保存到: {profiles_path}")
 
     def get_cluster_profiles(self):
         """

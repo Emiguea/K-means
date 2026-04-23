@@ -6,13 +6,25 @@
 import sys
 import os
 import warnings
+import logging
 
 # 忽略警告
 warnings.filterwarnings('ignore')
 
-# 添加项目根目录到路径
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# 获取项目根目录并添加到sys.path
+PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
+if PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, PROJECT_ROOT)
 
+# 配置日志
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+
+logger = logging.getLogger(__name__)
+
+# 导入项目模块
 from src.data_loader import DataLoader
 from src.rfm_model import RFMModel
 from src.clustering import KMeansClustering
@@ -22,153 +34,175 @@ from src.analysis import ResultAnalyzer
 
 def test_data_loader():
     """测试数据加载器"""
-    print("\n" + "=" * 60)
-    print("Testing DataLoader...")
-    print("=" * 60)
-    
-    data_loader = DataLoader()
-    
+    logger.info("\n" + "=" * 60)
+    logger.info("Testing DataLoader...")
+    logger.info("=" * 60)
+
+    output_dir = os.path.join(PROJECT_ROOT, 'output')
+    data_dir = os.path.join(PROJECT_ROOT, 'data')
+
+    # 确保目录存在
+    os.makedirs(output_dir, exist_ok=True)
+    os.makedirs(data_dir, exist_ok=True)
+
+    data_loader = DataLoader(data_dir=data_dir)
+
     # 生成示例数据
-    print("Generating sample data...")
-    raw_data = data_loader.generate_sample_data(n_customers=100, n_transactions=500)
-    print(f"Sample data shape: {raw_data.shape}")
-    print(f"Columns: {list(raw_data.columns)}")
-    
+    logger.info("Generating sample data...")
+    raw_data = data_loader.generate_sample_data(
+        n_customers=100,
+        n_transactions=500,
+        save_to_disk=True
+    )
+    logger.info(f"Sample data shape: {raw_data.shape}")
+    logger.info(f"Columns: {list(raw_data.columns)}")
+
     # 预处理数据
-    print("\nPreprocessing data...")
+    logger.info("\nPreprocessing data...")
     processed_data = data_loader.preprocess_data()
-    print(f"Processed data shape: {processed_data.shape}")
-    
+    logger.info(f"Processed data shape: {processed_data.shape}")
+
     # 计算RFM指标
-    print("\nCalculating RFM metrics...")
+    logger.info("\nCalculating RFM metrics...")
     rfm_data = data_loader.calculate_rfm()
-    print(f"RFM data shape: {rfm_data.shape}")
-    print(f"RFM columns: {list(rfm_data.columns)}")
-    
+    logger.info(f"RFM data shape: {rfm_data.shape}")
+    logger.info(f"RFM columns: {list(rfm_data.columns)}")
+
     return rfm_data
 
 
 def test_rfm_model(rfm_data):
     """测试RFM模型"""
-    print("\n" + "=" * 60)
-    print("Testing RFMModel...")
-    print("=" * 60)
-    
+    logger.info("\n" + "=" * 60)
+    logger.info("Testing RFMModel...")
+    logger.info("=" * 60)
+
     rfm_model = RFMModel(rfm_data=rfm_data)
-    
+
     # 计算RFM评分
-    print("Calculating RFM scores...")
+    logger.info("Calculating RFM scores...")
     scored_data = rfm_model.calculate_rfm_scores(method='quantile', levels=5)
-    print(f"Scored data shape: {scored_data.shape}")
-    
+    logger.info(f"Scored data shape: {scored_data.shape}")
+
     # 熵权法确定权重
-    print("\nCalculating weights using entropy method...")
+    logger.info("\nCalculating weights using entropy method...")
     weights = rfm_model.entropy_weight_method()
-    print(f"Weights: {weights}")
-    
+    logger.info(f"Weights: {weights}")
+
     # 计算综合得分
-    print("\nCalculating composite scores...")
+    logger.info("\nCalculating composite scores...")
     composite_score = rfm_model.calculate_composite_score()
-    print(f"Composite score data shape: {composite_score.shape}")
-    
+    logger.info(f"Composite score data shape: {composite_score.shape}")
+
     # 获取聚类特征
-    print("\nGetting features for clustering...")
+    logger.info("\nGetting features for clustering...")
     features = rfm_model.get_features_for_clustering(use_scores=True, normalize=True)
-    print(f"Features shape: {features.shape}")
-    
+    logger.info(f"Features shape: {features.shape}")
+
     return rfm_model, features
 
 
 def test_clustering(features):
     """测试K-means聚类"""
-    print("\n" + "=" * 60)
-    print("Testing KMeansClustering...")
-    print("=" * 60)
-    
-    clustering = KMeansClustering(random_state=42)
-    
+    logger.info("\n" + "=" * 60)
+    logger.info("Testing KMeansClustering...")
+    logger.info("=" * 60)
+
+    clustering = KMeansClustering(
+        random_state=42,
+        clustering_config={
+            'k_min': 2,
+            'k_max': 5,
+            'max_iter': 300,
+            'n_init': 10,
+        }
+    )
+
     # 确定最优K值
-    print("Finding optimal K value...")
+    logger.info("Finding optimal K value...")
     optimal_k = clustering.find_optimal_k(features, k_min=2, k_max=5, method='both')
-    print(f"Optimal K: {optimal_k}")
-    
+    logger.info(f"Optimal K: {optimal_k}")
+
     # 执行聚类
-    print("\nPerforming K-means clustering...")
+    logger.info("\nPerforming K-means clustering...")
     labels = clustering.fit_predict(features, k=optimal_k)
-    print(f"Cluster labels shape: {labels.shape}")
-    print(f"Unique clusters: {list(set(labels))}")
-    
+    logger.info(f"Cluster labels shape: {labels.shape}")
+    logger.info(f"Unique clusters: {list(set(labels))}")
+
     # 评估聚类效果
-    print("\nEvaluating clustering...")
+    logger.info("\nEvaluating clustering...")
     metrics = clustering.evaluate_clustering(features)
-    print(f"Clustering metrics: {metrics}")
-    
+    logger.info(f"Clustering metrics: {metrics}")
+
     return clustering
 
 
-def test_analysis(scored_data, cluster_labels):
+def test_analysis(scored_data, cluster_labels, output_dir):
     """测试结果分析"""
-    print("\n" + "=" * 60)
-    print("Testing ResultAnalyzer...")
-    print("=" * 60)
-    
+    logger.info("\n" + "=" * 60)
+    logger.info("Testing ResultAnalyzer...")
+    logger.info("=" * 60)
+
     # 添加聚类标签
     data = scored_data.copy()
     data['Cluster'] = cluster_labels
-    
-    analyzer = ResultAnalyzer()
-    
+
+    analyzer = ResultAnalyzer(output_dir=output_dir)
+
     # 分析聚类特征
-    print("Analyzing cluster profiles...")
+    logger.info("Analyzing cluster profiles...")
     profiles = analyzer.analyze_clusters(data)
-    
+
     for cluster, profile in profiles.items():
-        print(f"\nCluster {cluster}:")
-        print(f"  Customer count: {profile['customer_count']}")
-        print(f"  Value level: {profile['characteristics']['value_level']}")
-        print(f"  Description: {profile['characteristics']['description']}")
-    
+        logger.info(f"\nCluster {cluster}:")
+        logger.info(f"  Customer count: {profile['customer_count']}")
+        logger.info(f"  Value level: {profile['characteristics']['value_level']}")
+        logger.info(f"  Description: {profile['characteristics']['description']}")
+
     # 生成营销策略
-    print("\nGenerating marketing strategies...")
+    logger.info("\nGenerating marketing strategies...")
     strategies = analyzer.generate_marketing_strategies()
-    
+
     for cluster, strategy in strategies.items():
-        print(f"\nCluster {cluster} - {strategy['cluster_name']}:")
-        print(f"  Priority: {strategy['priority']}")
-    
+        logger.info(f"\nCluster {cluster} - {strategy['cluster_name']}:")
+        logger.info(f"  Priority: {strategy['priority']}")
+
     return analyzer
 
 
 def main():
     """主测试函数"""
-    print("\n" + "=" * 60)
-    print("Customer Segmentation System Test")
-    print("=" * 60)
-    
+    logger.info("\n" + "=" * 60)
+    logger.info("Customer Segmentation System Test")
+    logger.info("=" * 60)
+
+    output_dir = os.path.join(PROJECT_ROOT, 'output')
+
     try:
         # 测试数据加载
         rfm_data = test_data_loader()
-        
+
         # 测试RFM模型
         rfm_model, features = test_rfm_model(rfm_data)
-        
+
         # 测试聚类
         clustering = test_clustering(features)
-        
+
         # 测试分析
         analyzer = test_analysis(
             rfm_model.get_composite_score(),
-            clustering.get_cluster_labels()
+            clustering.get_cluster_labels(),
+            output_dir
         )
-        
-        print("\n" + "=" * 60)
-        print("All tests passed successfully!")
-        print("=" * 60)
-        
+
+        logger.info("\n" + "=" * 60)
+        logger.info("All tests passed successfully!")
+        logger.info("=" * 60)
+
         return True
-        
+
     except Exception as e:
-        print(f"\nError: {e}")
+        logger.error(f"Error: {e}")
         import traceback
         traceback.print_exc()
         return False

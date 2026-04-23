@@ -10,7 +10,21 @@ from .settings import (
     RFM_CONFIG,
     CLUSTERING_CONFIG,
     VISUALIZATION_CONFIG,
-    SCORING_CONFIG
+    SCORING_CONFIG,
+    get_project_root,
+    get_data_dir,
+    get_output_dir,
+    ensure_dirs
+)
+
+from .logging_config import (
+    setup_logger,
+    get_logger,
+    debug,
+    info,
+    warning,
+    error,
+    critical
 )
 
 __all__ = [
@@ -20,5 +34,16 @@ __all__ = [
     'RFM_CONFIG',
     'CLUSTERING_CONFIG',
     'VISUALIZATION_CONFIG',
-    'SCORING_CONFIG'
+    'SCORING_CONFIG',
+    'get_project_root',
+    'get_data_dir',
+    'get_output_dir',
+    'ensure_dirs',
+    'setup_logger',
+    'get_logger',
+    'debug',
+    'info',
+    'warning',
+    'error',
+    'critical'
 ]
