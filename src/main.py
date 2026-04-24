@@ -17,6 +17,13 @@ from .clustering import KMeansClustering
 from .visualization import Visualizer
 from .analysis import ResultAnalyzer
 
+# 尝试导入深度聚类模块
+try:
+    from .dec_clustering import DECClustering
+    DEEP_CLUSTERING_AVAILABLE = True
+except ImportError:
+    DEEP_CLUSTERING_AVAILABLE = False
+
 # 获取日志器
 logger = logging.getLogger(__name__)
 
@@ -31,7 +38,15 @@ class CustomerSegmentation:
         data_dir: Optional[str] = None,
         output_dir: Optional[str] = None,
         log_level: str = "INFO",
-        silent: bool = False
+        silent: bool = False,
+        clustering_method: str = 'kmeans',  # 'kmeans' 或 'dec'
+        # DEC深度聚类配置
+        latent_dim: int = 10,
+        hidden_dims: Optional[list] = None,
+        pretrain_epochs: int = 100,
+        finetune_epochs: int = 200,
+        gamma: float = 1.0,  # 聚类损失权重
+        device: Optional[str] = None,
     ):
         """
         初始化客户细分系统
@@ -43,6 +58,13 @@ class CustomerSegmentation:
             output_dir: 输出目录路径
             log_level: 日志级别 (DEBUG, INFO, WARNING, ERROR, CRITICAL)
             silent: 是否静默模式（不输出任何日志）
+            clustering_method: 聚类方法 ('kmeans' 或 'dec')
+            latent_dim: DEC嵌入空间维度
+            hidden_dims: DEC自编码器隐藏层维度
+            pretrain_epochs: DEC预训练轮数
+            finetune_epochs: DEC微调轮数
+            gamma: DEC聚类损失权重
+            device: 计算设备 ('cuda', 'cpu', None)
         """
         self.data_path = data_path
         self.use_sample_data = use_sample_data
@@ -50,6 +72,23 @@ class CustomerSegmentation:
         self.output_dir = output_dir
         self.log_level = log_level
         self.silent = silent
+
+        # 聚类配置
+        self.clustering_method = clustering_method.lower()
+        self.latent_dim = latent_dim
+        self.hidden_dims = hidden_dims
+        self.pretrain_epochs = pretrain_epochs
+        self.finetune_epochs = finetune_epochs
+        self.gamma = gamma
+        self.device = device
+
+        # 验证聚类方法
+        if self.clustering_method == 'dec' and not DEEP_CLUSTERING_AVAILABLE:
+            logger.warning(
+                "PyTorch not installed, falling back to K-means clustering. "
+                "Install PyTorch with: pip install torch torchvision"
+            )
+            self.clustering_method = 'kmeans'
 
         # 初始化各个组件
         self.data_loader = None
@@ -63,6 +102,7 @@ class CustomerSegmentation:
         self.scored_data = None
         self.cluster_labels = None
         self.final_results = None
+        self.embeddings = None  # DEC嵌入表示
 
         # 配置日志
         self._setup_logging()
@@ -139,8 +179,9 @@ class CustomerSegmentation:
         Returns:
             pandas.DataFrame: 最终结果数据
         """
+        method_name = "DEC深度聚类" if self.clustering_method == 'dec' else "K-means聚类"
         logger.info("=" * 60)
-        logger.info("客户细分系统启动")
+        logger.info(f"客户细分系统启动 - 使用 {method_name}")
         logger.info("=" * 60)
 
         # 步骤1: 数据加载和预处理
@@ -158,8 +199,11 @@ class CustomerSegmentation:
         logger.info("-" * 60)
         self._rfm_scoring_and_entropy(method=scoring_method, levels=scoring_levels)
 
-        # 步骤4: K-means聚类
-        logger.info("\n【步骤4】K-means聚类分析")
+        # 步骤4: 聚类分析
+        if self.clustering_method == 'dec':
+            logger.info("\n【步骤4】DEC深度聚类分析")
+        else:
+            logger.info("\n【步骤4】K-means聚类分析")
         logger.info("-" * 60)
         self._perform_clustering(k_min=k_min, k_max=k_max, method=k_method)
 
@@ -239,39 +283,84 @@ class CustomerSegmentation:
         self.rfm_model.calculate_composite_score()
 
     def _perform_clustering(self, k_min: int = 2, k_max: int = 10, method: str = 'both'):
-        """执行K-means聚类"""
+        """执行聚类"""
         # 获取聚类特征
         logger.info("准备聚类特征...")
         features = self.rfm_model.get_features_for_clustering(use_scores=True, normalize=True)
 
-        # 初始化聚类器
-        self.clustering = KMeansClustering(
-            random_state=42,
-            clustering_config={
-                'k_min': k_min,
-                'k_max': k_max,
-                'max_iter': 300,
-                'n_init': 10,
-            }
-        )
+        # 构建聚类配置
+        clustering_config = {
+            'k_min': k_min,
+            'k_max': k_max,
+            'max_iter': 300,
+            'n_init': 10,
+        }
+
+        if self.clustering_method == 'dec':
+            # 添加DEC特定配置
+            clustering_config.update({
+                'latent_dim': self.latent_dim,
+                'hidden_dims': self.hidden_dims,
+                'pretrain_epochs': self.pretrain_epochs,
+                'pretrain_batch_size': 64,
+                'pretrain_lr': 1e-3,
+                'finetune_epochs': self.finetune_epochs,
+                'finetune_batch_size': 64,
+                'finetune_lr': 1e-4,
+                'gamma': self.gamma,
+                'activation': 'relu',
+                'dropout': 0.1,
+            })
+
+            # 初始化DEC聚类器
+            logger.info("初始化DEC深度聚类器...")
+            self.clustering = DECClustering(
+                random_state=42,
+                device=self.device,
+                clustering_config=clustering_config
+            )
+        else:
+            # 初始化K-means聚类器
+            self.clustering = KMeansClustering(
+                random_state=42,
+                clustering_config=clustering_config
+            )
 
         # 确定最优K值
         logger.info(f"确定最优K值 (K范围: {k_min}-{k_max}, 方法: {method})...")
         optimal_k = self.clustering.find_optimal_k(features, k_min=k_min, k_max=k_max, method=method)
 
         # 执行聚类
-        logger.info(f"执行K-means聚类 (K={optimal_k})...")
-        self.cluster_labels = self.clustering.fit_predict(features, k=optimal_k)
+        method_name = "DEC深度聚类" if self.clustering_method == 'dec' else "K-means聚类"
+        logger.info(f"执行{method_name} (K={optimal_k})...")
+
+        if self.clustering_method == 'dec':
+            # DEC聚类，返回嵌入表示
+            self.cluster_labels, self.embeddings = self.clustering.fit_predict(
+                features, k=optimal_k, return_embeddings=True
+            )
+        else:
+            # K-means聚类
+            self.cluster_labels = self.clustering.fit_predict(features, k=optimal_k)
 
         # 评估聚类效果
         logger.info("评估聚类效果...")
-        metrics = self.clustering.evaluate_clustering(features)
+        # 如果有嵌入表示，使用嵌入表示进行评估
+        if self.embeddings is not None:
+            metrics = self.clustering.evaluate_clustering(self.embeddings)
+        else:
+            metrics = self.clustering.evaluate_clustering(features)
 
     def _analyze_results(self):
         """分析聚类结果"""
         # 获取最终结果数据
         self.final_results = self.rfm_model.get_composite_score().copy()
         self.final_results = self.clustering.add_cluster_labels(self.final_results)
+
+        # 如果有嵌入表示，也添加到结果中
+        if self.embeddings is not None:
+            for i in range(self.embeddings.shape[1]):
+                self.final_results[f'Embedding_{i+1}'] = self.embeddings[:, i]
 
         # 初始化分析器
         output_dir = self._get_output_dir()
@@ -309,6 +398,11 @@ class CustomerSegmentation:
         output_dir = self._get_output_dir()
         logger.info("保存分析结果...")
         self.analyzer.save_results(self.final_results, output_dir=output_dir)
+
+        # 如果有DEC模型，保存模型
+        if self.clustering_method == 'dec' and self.clustering is not None:
+            model_path = os.path.join(output_dir, 'dec_model.pt')
+            self.clustering.save_model(model_path)
 
     def get_results(self) -> Optional[pd.DataFrame]:
         """
@@ -362,3 +456,21 @@ class CustomerSegmentation:
         if self.clustering:
             return self.clustering.get_cluster_labels()
         return None
+
+    def get_embeddings(self) -> Optional[np.ndarray]:
+        """
+        获取DEC嵌入表示
+
+        Returns:
+            numpy.ndarray: 嵌入表示
+        """
+        return self.embeddings
+
+    def get_clustering_method(self) -> str:
+        """
+        获取聚类方法
+
+        Returns:
+            str: 聚类方法 ('kmeans' 或 'dec')
+        """
+        return self.clustering_method

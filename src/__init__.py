@@ -10,11 +10,24 @@ from .visualization import Visualizer
 from .analysis import ResultAnalyzer
 from .main import CustomerSegmentation
 
+# 深度聚类模块
+try:
+    from .deep_clustering import Autoencoder, DEC, DECTrainer
+    from .dec_clustering import DECClustering
+    DEEP_CLUSTERING_AVAILABLE = True
+except ImportError:
+    DEEP_CLUSTERING_AVAILABLE = False
+
 __all__ = [
     'DataLoader',
     'RFMModel',
     'KMeansClustering',
     'Visualizer',
     'ResultAnalyzer',
-    'CustomerSegmentation'
+    'CustomerSegmentation',
+    'Autoencoder',
+    'DEC',
+    'DECTrainer',
+    'DECClustering',
+    'DEEP_CLUSTERING_AVAILABLE'
 ]

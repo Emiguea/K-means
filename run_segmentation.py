@@ -75,7 +75,13 @@ def setup_global_logging(
 def run_with_sample_data(
     output_dir: str = None,
     log_level: str = "INFO",
-    silent: bool = False
+    silent: bool = False,
+    clustering_method: str = 'kmeans',
+    latent_dim: int = 10,
+    pretrain_epochs: int = 100,
+    finetune_epochs: int = 200,
+    gamma: float = 1.0,
+    device: str = None
 ):
     """
     使用示例数据运行
@@ -84,6 +90,12 @@ def run_with_sample_data(
         output_dir: 输出目录
         log_level: 日志级别
         silent: 是否静默模式
+        clustering_method: 聚类方法 ('kmeans' 或 'dec')
+        latent_dim: DEC嵌入空间维度
+        pretrain_epochs: DEC预训练轮数
+        finetune_epochs: DEC微调轮数
+        gamma: DEC聚类损失权重
+        device: 计算设备
 
     Returns:
         CustomerSegmentation: 客户细分系统实例
@@ -93,7 +105,13 @@ def run_with_sample_data(
         use_sample_data=True,
         output_dir=output_dir,
         log_level=log_level,
-        silent=silent
+        silent=silent,
+        clustering_method=clustering_method,
+        latent_dim=latent_dim,
+        pretrain_epochs=pretrain_epochs,
+        finetune_epochs=finetune_epochs,
+        gamma=gamma,
+        device=device
     )
 
     # 执行客户细分
@@ -112,7 +130,13 @@ def run_with_custom_data(
     data_path: str,
     output_dir: str = None,
     log_level: str = "INFO",
-    silent: bool = False
+    silent: bool = False,
+    clustering_method: str = 'kmeans',
+    latent_dim: int = 10,
+    pretrain_epochs: int = 100,
+    finetune_epochs: int = 200,
+    gamma: float = 1.0,
+    device: str = None
 ):
     """
     使用自定义数据运行
@@ -122,6 +146,12 @@ def run_with_custom_data(
         output_dir: 输出目录
         log_level: 日志级别
         silent: 是否静默模式
+        clustering_method: 聚类方法 ('kmeans' 或 'dec')
+        latent_dim: DEC嵌入空间维度
+        pretrain_epochs: DEC预训练轮数
+        finetune_epochs: DEC微调轮数
+        gamma: DEC聚类损失权重
+        device: 计算设备
 
     Returns:
         CustomerSegmentation: 客户细分系统实例
@@ -136,7 +166,13 @@ def run_with_custom_data(
         use_sample_data=False,
         output_dir=output_dir,
         log_level=log_level,
-        silent=silent
+        silent=silent,
+        clustering_method=clustering_method,
+        latent_dim=latent_dim,
+        pretrain_epochs=pretrain_epochs,
+        finetune_epochs=finetune_epochs,
+        gamma=gamma,
+        device=device
     )
 
     # 执行客户细分
@@ -154,9 +190,31 @@ def run_with_custom_data(
 def main():
     """主函数"""
     parser = argparse.ArgumentParser(description='客户细分系统')
+
+    # 数据参数
     parser.add_argument('--data', type=str, help='数据文件路径 (CSV格式)')
     parser.add_argument('--sample', action='store_true', help='使用示例数据')
     parser.add_argument('--output', type=str, help='输出目录路径')
+
+    # 聚类方法选择
+    parser.add_argument('--method', type=str, default='kmeans',
+                        choices=['kmeans', 'dec'],
+                        help='聚类方法: kmeans (传统K-means) 或 dec (深度聚类) (默认: kmeans)')
+
+    # DEC深度聚类参数
+    parser.add_argument('--latent-dim', type=int, default=10,
+                        help='DEC嵌入空间维度 (默认: 10)')
+    parser.add_argument('--pretrain-epochs', type=int, default=100,
+                        help='DEC自编码器预训练轮数 (默认: 100)')
+    parser.add_argument('--finetune-epochs', type=int, default=200,
+                        help='DEC微调轮数 (默认: 200)')
+    parser.add_argument('--gamma', type=float, default=1.0,
+                        help='DEC聚类损失权重 (默认: 1.0)')
+    parser.add_argument('--device', type=str, default=None,
+                        choices=['cuda', 'cpu'],
+                        help='计算设备 (默认: 自动选择, 优先cuda)')
+
+    # 日志参数
     parser.add_argument('--log-level', type=str, default='INFO',
                         choices=['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'],
                         help='日志级别 (默认: INFO)')
@@ -189,20 +247,34 @@ def main():
         # 运行客户细分
         if args.data:
             if not args.silent:
-                logger.info(f"使用自定义数据: {args.data}")
+                method_name = "DEC深度聚类" if args.method == 'dec' else "K-means聚类"
+                logger.info(f"使用 {method_name}, 数据文件: {args.data}")
             cs = run_with_custom_data(
                 data_path=args.data,
                 output_dir=output_dir,
                 log_level=args.log_level,
-                silent=args.silent
+                silent=args.silent,
+                clustering_method=args.method,
+                latent_dim=args.latent_dim,
+                pretrain_epochs=args.pretrain_epochs,
+                finetune_epochs=args.finetune_epochs,
+                gamma=args.gamma,
+                device=args.device
             )
         elif args.sample:
             if not args.silent:
-                logger.info("使用示例数据")
+                method_name = "DEC深度聚类" if args.method == 'dec' else "K-means聚类"
+                logger.info(f"使用示例数据，聚类方法: {method_name}")
             cs = run_with_sample_data(
                 output_dir=output_dir,
                 log_level=args.log_level,
-                silent=args.silent
+                silent=args.silent,
+                clustering_method=args.method,
+                latent_dim=args.latent_dim,
+                pretrain_epochs=args.pretrain_epochs,
+                finetune_epochs=args.finetune_epochs,
+                gamma=args.gamma,
+                device=args.device
             )
         else:
             if not args.silent:
@@ -210,7 +282,13 @@ def main():
             cs = run_with_sample_data(
                 output_dir=output_dir,
                 log_level=args.log_level,
-                silent=args.silent
+                silent=args.silent,
+                clustering_method=args.method,
+                latent_dim=args.latent_dim,
+                pretrain_epochs=args.pretrain_epochs,
+                finetune_epochs=args.finetune_epochs,
+                gamma=args.gamma,
+                device=args.device
             )
 
         # 显示结果摘要（非静默模式）
@@ -221,12 +299,23 @@ def main():
                 logger.info("客户细分结果摘要")
                 logger.info("=" * 60)
 
+                # 聚类方法
+                method_used = cs.get_clustering_method()
+                method_name = "DEC深度聚类" if method_used == 'dec' else "K-means聚类"
+                logger.info(f"\n使用聚类方法: {method_name}")
+
                 # 聚类分布
                 logger.info("\n聚类分布:")
                 cluster_counts = results['Cluster'].value_counts().sort_index()
                 for cluster, count in cluster_counts.items():
                     percentage = count / len(results) * 100
                     logger.info(f"  簇 {cluster}: {count} 个客户 ({percentage:.2f}%)")
+
+                # 如果是DEC，显示嵌入维度
+                if method_used == 'dec':
+                    embeddings = cs.get_embeddings()
+                    if embeddings is not None:
+                        logger.info(f"\n嵌入表示维度: {embeddings.shape[1]}")
 
             logger.info("\n" + "=" * 60)
             logger.info("分析完成！")
