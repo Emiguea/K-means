@@ -27,6 +27,15 @@ from .logging_config import (
     critical
 )
 
+from .path_utils import (
+    safe_get_script_dir,
+    find_project_root,
+    add_project_to_path,
+    setup_path,
+    get_relative_path,
+    debug_path_info
+)
+
 __all__ = [
     'BASE_DIR',
     'DATA_DIR',
@@ -45,5 +54,11 @@ __all__ = [
     'info',
     'warning',
     'error',
-    'critical'
+    'critical',
+    'safe_get_script_dir',
+    'find_project_root',
+    'add_project_to_path',
+    'setup_path',
+    'get_relative_path',
+    'debug_path_info'
 ]

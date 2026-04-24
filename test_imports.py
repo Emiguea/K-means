@@ -1,11 +1,55 @@
 # -*- coding: utf-8 -*-
 """
 测试模块导入
+
+路径处理：使用内联的项目根目录查找函数
 """
 
 import sys
 import os
 import logging
+
+
+def _inline_find_project_root(
+    start_dir: str = None,
+    markers: list = None,
+    max_levels: int = 10
+) -> str:
+    """
+    内联的项目根目录查找函数
+    """
+    if markers is None:
+        markers = ['src', 'requirements.txt', 'setup.py', 'pyproject.toml', '.git', 'config']
+
+    if start_dir is None:
+        try:
+            if '__file__' in dir():
+                script_path = os.path.abspath(__file__)
+                start_dir = os.path.dirname(script_path)
+            else:
+                start_dir = os.getcwd()
+        except (NameError, AttributeError):
+            start_dir = os.getcwd()
+
+    current_dir = os.path.abspath(start_dir)
+
+    for _ in range(max_levels):
+        has_src = os.path.exists(os.path.join(current_dir, 'src'))
+        if has_src:
+            return current_dir
+
+        parent_dir = os.path.dirname(current_dir)
+        if parent_dir == current_dir:
+            break
+        current_dir = parent_dir
+
+    return start_dir
+
+
+# 路径初始化
+PROJECT_ROOT = _inline_find_project_root()
+if PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, PROJECT_ROOT)
 
 # 配置日志
 logging.basicConfig(
@@ -14,11 +58,6 @@ logging.basicConfig(
 )
 
 logger = logging.getLogger(__name__)
-
-# 获取项目根目录并添加到sys.path
-PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
-if PROJECT_ROOT not in sys.path:
-    sys.path.insert(0, PROJECT_ROOT)
 
 
 def test_imports():
